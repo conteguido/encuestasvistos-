@@ -51,13 +51,12 @@ const DB_URL = "https://losvistosawards-default-rtdb.firebaseio.com";
 
 // ====== PREGUNTAS ======
 const NAMES = ["Alejandro De Conti","Mariano Di Muni","Agustin Alonso","Matias Chiesa","Matias Martinez","Matias De Maro","Franco Melani","Santiago Carnival","Federico Pascual Russo","Francisco Peysere","Nicolas Boyano","Nicolas Segovia","Agustin Manera","Tomas Fortuny","Guido Conte","Matias Cabezas","Mauro Barrios Sabate"];
-const JINETEADAS = ["Jineteada 1","Jineteada 2","Jineteada 3","Jineteada 4","Jineteada 5"]; // reemplazar por el texto real
+const JINETEADAS = ["EL DEFE ARMANDOLE UN STICKER AL PP CON LA KIKASEÑAL","EL TURRO DICIENDOLE AL RIFLE: POR ESO NO TE QUIERE NINGUNO DE LOS VISTOS Y TE PELOTUDEAN A MAS NO PODER","EL 10 DEJANDO AFUERA DE LA POSTA AL DEMONIO POST PADEL","EL CHESTER EL CAPI Y LA ANGUILA DELIRARON TANTO AL PP CON EL APODO QUE HICIERON QUE SE BAJE DE UN VIAJE DONDE IBAMOS TODOS Y VOLVIA EL FAMOSO Y RECONOCIDO ERIZO","EL PEPO TABA CHITA Y SE LA HICIMOS SUBIR DICIENDOLE QUE NOS GUSTABA LA CAMISA Y LOS HIJOS DE PUTA JINETES DEL ADRI Y CHESTER LE TIRARON ADELANTE DE TODOS QUE ERA LA DEL MAGO BLACK Y DE BOWLING","LA ANGUILA Y EL TURRO DEJANDO TIRADO AL RIFLE EN EL FC DEL ADRIAN","MASSERA EXCLUYENDO A SU SOCIO DE MATA Y EL FC DE SU VIEJO"]; // reemplazar por el texto real
 const BANCO = ["Banco","No banco"];
 const Q = [
   {id:"regalos", t:"Continuidad formato regalos", type:"single", opts:["Seguimos así","Cambiamos al modelo anterior","Otra"], other:true},
   {id:"anguila", t:"Propuesta Anguila FC", type:"single", opts:BANCO},
   {id:"rifle_enc", t:"Meter al Rifle y Massera a la encuesta", type:"single", opts:BANCO},
-  {id:"rifle_ties", t:"Meter al Rifle y Massera a Les Ties", type:"single", opts:BANCO},
   {id:"regalo_fc", t:"Si no festeja FC, ¿recibe regalo?", type:"single", opts:BANCO},
   {id:"jineteada", t:"Jineteada del año", type:"rank", opts:JINETEADAS},
   {id:"pancho", t:"Pancho del año", type:"rank", opts:NAMES},
