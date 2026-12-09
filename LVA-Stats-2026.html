@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LVA — Stats 2026</title>
+<meta name="claude:search" content="Tablero interactivo de estadísticas de un grupo de amigos: ranking de asistencia a juntadas, evolución mes a mes, eventos que cuentan doble y ranking de mensajes de WhatsApp. Se filtra por tipo de evento (comidas, cumpleaños, fútbol, partidos, salidas, viajes) y por mes. Estética oscura con tipografía condensada y acentos dorados, tipo tablero deportivo.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: tablero deportivo del grupo, picante pero prolijo.
+   IDEA: la tabla de posiciones de un torneo, con su planilla de asistencia.
+   PICTURE: el ranking con barras doradas es la figura principal; abajo, curvas y matrices.
+   COLOUR and TYPE: noche #0d0e12, oro #f2c14e, naranja #ff6b35 de acento; Bebas Neue + DM Sans.
+   LAYOUT: KPIs arriba, filtros fijos, secciones apiladas de hasta 1240px. */
+:root{color-scheme:dark;--bg:#0d0e12;--card:#15171d;--card2:#1b1e26;--line:#262a34;--ink:#eceef3;--mute:#9399a8;--gold:#f2c14e;--orange:#ff6b35}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Bebas Neue",Impact,sans-serif;font-weight:400;letter-spacing:.02em;line-height:1.05;margin:0}
+h2{font-size:clamp(28px,4vw,38px)}h2 span{color:var(--mute)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,14px)}
+section{padding:36px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px}
+.sub{color:var(--mute);font-size:13.5px;margin:6px 0 16px}
+.chip{font:500 13.5px "DM Sans",sans-serif;color:var(--mute);background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:8px 14px;min-height:38px;cursor:pointer}
+.chip:hover{color:var(--ink)}.chip:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.chip.on{background:var(--gold);color:#16130a;border-color:var(--gold);font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.scroll{overflow-x:auto}
+.fig{position:relative;height:340px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.tip{position:absolute;pointer-events:none;background:#0a0b0e;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12.5px;white-space:nowrap;display:none;z-index:5}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:44px 0 10px;background:radial-gradient(1200px 300px at 20% -40%,rgba(242,193,78,.18),transparent)}
+header h1{font-size:clamp(52px,9vw,96px)}header h1 b{color:var(--gold);font-weight:400}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:22px}
+.kpi{padding:16px 18px}.kpi .big{font-size:clamp(34px,5vw,48px);color:var(--gold)}.kpi .l{color:var(--mute);font-size:13px}.kpi .s{font-size:13.5px}
+@media(max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<header><div class="wrap">
+  <h1>LVA <b>Stats 2026</b></h1>
+  <div class="sub" style="font-size:15px">Asistencias de enero a noviembre · mensajes de WhatsApp de enero al 9 de diciembre</div>
+  <div class="kpis" id="kpis"></div>
+</div></header>
+
+<style>
+.bar{position:sticky;top:0;z-index:20;background:rgba(13,14,18,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:10px 0}
+.bar .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.bar label{font-size:12.5px;color:var(--mute)}
+select{font:500 15px "DM Sans",sans-serif;background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:40px}
+.bar .chips{flex:1 1 520px}
+@media(max-width:700px){.bar{position:static}}
+</style>
+<div class="bar"><div class="wrap"><div class="row">
+  <div class="chips" id="catChips" role="group" aria-label="Tipo de evento"></div>
+  <label for="monthSel">Mes</label><select id="monthSel"></select>
+</div></div></div>
+
+<style>
+.rk{padding:6px 0}
+.rk .r{display:grid;grid-template-columns:34px minmax(0,190px) minmax(0,1fr) 64px 130px;gap:12px;align-items:center;padding:9px 18px;border-top:1px solid var(--line)}
+.rk .r:first-child{border-top:0}
+.rk .pos{font:28px "Bebas Neue",sans-serif;color:var(--mute)}.rk .top .pos{color:var(--gold)}
+.rk .track{height:12px;background:var(--card2);border-radius:0 6px 6px 0}
+.rk .fill{height:100%;background:var(--gold);border-radius:0 4px 4px 0;transition:width .5s}
+.rk .pts{font:26px "Bebas Neue",sans-serif;color:var(--gold);text-align:right}
+.rk .ex{font-size:12.5px;color:var(--mute);text-align:right}
+.rk .r.m{grid-template-columns:34px minmax(0,190px) minmax(0,1fr) 84px}
+.sorter{display:flex;gap:8px;margin-bottom:12px}
+@media(max-width:600px){.rk .r,.rk .r.m{grid-template-columns:28px minmax(0,1fr) 72px;row-gap:4px}.rk .track{grid-column:2/4;grid-row:2}.rk .ex{display:none}}
+</style>
+<section class="wrap" id="ranking">
+  <h2>Ranking de asistencias <span id="rkTag"></span></h2>
+  <div class="sub" id="rkSub"></div>
+  <div class="sorter chips"><button class="chip on" data-s="desc">Más presentes primero</button><button class="chip" data-s="asc">Menos presentes primero</button></div>
+  <div class="card rk" id="rk"></div>
+</section>
+
+<style>
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mute);margin:10px 2px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.pick .chip.sel{color:#0d0e12;font-weight:700;border-color:transparent}
+.cardpad{padding:18px}
+</style>
+<section class="wrap" id="evo">
+  <h2>Evolución <span>mes a mes</span></h2>
+  <div class="sub">Elegí hasta 6 personas para comparar. Respeta el filtro de tipo de evento, no el de mes.</div>
+  <div class="card cardpad">
+    <div class="chips pick" id="pick"></div>
+    <div class="chips" style="margin-top:14px" id="evoMode"><button class="chip on" data-m="mes">Puntos por mes</button><button class="chip" data-m="acu">Acumulado</button></div>
+    <div class="legend" id="evoLeg"></div>
+    <div class="fig" id="evoFig"><svg></svg><div class="tip"></div></div>
+  </div>
+</section>
+
+<style>
+.heat{width:100%;border-collapse:collapse;font-size:14px}
+.heat th{font-weight:500;color:var(--mute);font-size:12.5px;padding:10px 8px;text-align:right;white-space:nowrap}
+.heat th:first-child,.heat td:first-child{text-align:left;position:sticky;left:0;background:var(--card);z-index:1}
+.heat td{padding:8px;border-top:1px solid var(--line)}
+.heat td.c{text-align:right;font-variant-numeric:tabular-nums}
+.heat th.hl{color:var(--gold)}
+</style>
+<section class="wrap" id="cats">
+  <h2>Por tipo de evento</h2>
+  <div class="sub">Puntos de cada uno en cada categoría (respeta el filtro de mes). Cuanto más dorado, más cerca del que más sumó en esa columna. Los eventos combinados, como "Fulbo + Cena", cuentan en todas sus categorías.</div>
+  <div class="card scroll"><table class="heat" id="heat"></table></div>
+</section>
+
+<style>
+.x2{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:16px;align-items:start}
+.mx{border-collapse:collapse;font-size:13px;width:100%}
+.mx th{font-weight:500;color:var(--mute);font-size:11.5px;padding:10px 6px;vertical-align:bottom;min-width:62px;line-height:1.25}
+.mx th small{display:block;color:#6d7282;font-size:10.5px}
+.mx td{border-top:1px solid var(--line);padding:7px 6px;text-align:center}
+.mx td:first-child,.mx th:first-child{text-align:left;position:sticky;left:0;background:var(--card);white-space:nowrap;padding-left:14px;z-index:1}
+.ok{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--gold);color:#16130a;font-weight:700;font-size:13px}
+.half{background:linear-gradient(90deg,var(--gold) 50%,var(--card2) 50%)}
+.no{display:inline-block;width:6px;height:6px;border-radius:50%;background:#3a3f4b}
+@media(max-width:860px){.x2{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="wrap" id="dobles">
+  <h2>Eventos ×2 <span>— cumpleaños y despedidas</span></h2>
+  <div class="sub" id="x2Sub"></div>
+  <div class="sorter chips" id="x2Sort"><button class="chip on" data-s="asc">Menos eventos ×2 primero</button><button class="chip" data-s="desc">Más eventos ×2 primero</button></div>
+  <div class="x2">
+    <div class="card rk" id="x2rk"></div>
+    <div class="card scroll"><table class="mx" id="x2mx"></table></div>
+  </div>
+</section>
+
+<style>
+.ev{width:100%;border-collapse:collapse}
+.ev td,.ev th{padding:10px 12px;border-top:1px solid var(--line);text-align:left;vertical-align:middle}
+.ev th{border-top:0;color:var(--mute);font-weight:500;font-size:12.5px}
+.ev tr.e{cursor:pointer}.ev tr.e:hover td{background:var(--card2)}
+.tag{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:999px;background:var(--card2);border:1px solid var(--line);margin:2px 4px 2px 0;white-space:nowrap}
+.tag.x{background:var(--orange);border-color:var(--orange);color:#120a05;font-weight:700}
+.mini{display:flex;align-items:center;gap:8px}.mini .track{flex:1;height:8px;background:var(--card2);border-radius:0 4px 4px 0;min-width:60px}.mini .fill{height:100%;background:var(--gold);border-radius:0 3px 3px 0}
+.who{font-size:13.5px;color:var(--mute);padding:4px 12px 14px}.who b{color:var(--ink);font-weight:500}
+@media(max-width:600px){.ev .hide{display:none}}
+</style>
+<section class="wrap" id="eventos">
+  <h2>Detalle de eventos</h2>
+  <div class="sub" id="evSub"></div>
+  <div class="card scroll"><table class="ev" id="ev"></table></div>
+</section>
+
+<style>
+.ficha{padding:20px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.ficha .big{font-size:40px;color:var(--gold)}.ficha .l{font-size:12.5px;color:var(--mute)}
+.ficha .wide{grid-column:1/-1;font-size:14px;color:var(--mute)}
+@media(max-width:700px){.ficha{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section class="wrap" id="persona">
+  <h2>Ficha personal</h2>
+  <div class="sub"><label for="perSel">Elegí a alguien: </label><select id="perSel"></select></div>
+  <div class="card ficha" id="ficha"></div>
+</section>
+
+<section class="wrap" id="mensajes">
+  <h2>Mensajes <span>— WhatsApp</span></h2>
+  <div class="sub">Mensajes por persona en los dos grupos, de enero al 9 de diciembre (diciembre va incompleto). Solo cuenta a los 16: quedan afuera Mauro Barrios y Meta AI. Enero a agosto salen de la planilla; desde septiembre, de los exports, sin contar fotos, audios ni stickers.</div>
+  <div class="chips" id="msgMode" style="margin-bottom:10px"><button class="chip on" data-v="tot">Mensajes totales</button><button class="chip" data-v="avg">Promedio por grupo</button></div>
+  <div class="sub" id="msgModeNote" style="margin-top:0"></div>
+  <div class="chips" id="msgMonths" style="margin-bottom:12px"></div>
+  <div class="card rk" id="msgrk"></div>
+  <div class="card cardpad" style="margin-top:16px">
+    <div class="sub" style="margin-top:0">Mensajes por mes de las personas elegidas arriba en "Evolución"</div>
+    <div class="legend" id="msgLeg"></div>
+    <div class="fig" id="msgFig"><svg></svg><div class="tip"></div></div>
+  </div>
+</section>
+
+<footer class="wrap" style="padding-top:40px;padding-bottom:60px;color:var(--mute);font-size:13px">Asistencias: planilla LVA. Mensajes: planilla hasta agosto y exports de WhatsApp desde septiembre. 1 casilla = 1 punto: los eventos ×2 y los viajes ocupan dos columnas y suman 2.</footer>
+
+<script>
+{
+const D={"P":["Alejandro De Conti","Mariano Di Muni","Agustin Alonso","Matias Chiesa","Matias Martinez","Matias De Maro","Franco Melani","Santiago Carnival","Federico Pascual Russo","Francisco Peysere","Nicolas Boyano","Nicolas Segovia","Agustin Manera","Tomas Fortuny","Guido Conte","Matias Cabezas"],"E":[{"n":"Asado 3/01","m":1,"p":1,"y":0,"c":["comida"],"a":[0,0,0,1,1,0,1,0,1,1,0,0,0,1,1,1]},{"n":"Asado Cann.","m":1,"p":1,"y":0,"c":["comida"],"a":[0,0,0,0,1,0,0,0,0,1,1,0,0,0,1,1]},{"n":"FC Demonio","m":1,"p":2,"y":1,"c":["cumple"],"a":[2,2,0,2,2,2,2,2,2,2,2,0,2,2,2,2]},{"n":"Guerrin","m":1,"p":1,"y":0,"c":["comida"],"a":[0,0,0,1,0,0,1,0,0,1,0,1,1,1,0,1]},{"n":"Despe Erizo","m":1,"p":2,"y":1,"c":["cumple"],"a":[2,2,2,2,2,2,2,2,2,2,2,0,0,2,2,2]},{"n":"Asado/Cruza","m":1,"p":1,"y":0,"c":["salir"],"a":[0,0,0,1,0,0,1,0,1,1,1,1,0,0,0,1]},{"n":"Asado Cann. 24","m":1,"p":1,"y":0,"c":["comida"],"a":[0,0,0,1,0,1,1,0,0,1,1,0,0,0,1,1]},{"n":"Asado SP 31","m":1,"p":1,"y":0,"c":["comida"],"a":[0,0,1,1,1,0,1,0,1,1,0,0,0,0,0,1]},{"n":"Pilar Niñe","m":2,"p":1,"y":0,"c":["comida"],"a":[1,0,0,1,1,1,1,0,1,1,1,1,0,1,0,0]},{"n":"Posta FC Rash","m":2,"p":1,"y":0,"c":["cumple"],"a":[0,0,0,1,1,1,1,1,1,1,0,0,0,0,1,0]},{"n":"FC Rash CANNING","m":2,"p":2,"y":1,"c":["cumple"],"a":[0,0,0,2,2,0,2,0,2,2,0,2,2,0,2,2]},{"n":"RONDA","m":2,"p":1,"y":0,"c":["otras"],"a":[0,0,0,1,0,0,1,0,1,1,0,0,0,0,1,0]},{"n":"COMIDA TURRO","m":3,"p":1,"y":0,"c":["comida"],"a":[0,0,0,1,0,0,1,0,0,1,0,0,0,0,1,1]},{"n":"ASADO MEMBRI","m":3,"p":1,"y":0,"c":["comida"],"a":[0,0,1,1,0,1,1,1,1,1,1,1,0,0,1,1]},{"n":"FC Chester","m":3,"p":2,"y":1,"c":["cumple"],"a":[2,0,2,2,2,0,2,2,2,2,2,2,2,2,2,2]},{"n":"PIZZAS DEMO","m":3,"p":1,"y":0,"c":["comida"],"a":[1,0,0,1,1,1,1,1,1,1,1,1,0,1,1,1]},{"n":"FC Rifle","m":3,"p":2,"y":1,"c":["salir"],"a":[0,0,2,0,0,0,2,0,2,0,2,0,2,2,2,2]},{"n":"PINA","m":4,"p":2,"y":0,"c":["viaje"],"a":[0,0,0,2,0,2,2,0,0,2,0,0,1,0,0,2]},{"n":"ASADO","m":4,"p":1,"y":0,"c":["comida"],"a":[0,0,0,1,1,1,1,1,0,0,1,1,1,0,0,1]},{"n":"CASA RAYO","m":4,"p":1,"y":0,"c":["comida"],"a":[1,0,0,1,0,0,1,0,1,1,0,0,0,0,0,1]},{"n":"DTO TURRO","m":4,"p":1,"y":0,"c":["comida"],"a":[0,0,1,1,0,0,1,0,0,1,0,0,0,0,0,1]},{"n":"FC BESTA","m":4,"p":1,"y":0,"c":["cumple"],"a":[0,0,1,1,1,1,1,0,1,1,1,0,0,1,1,1]},{"n":"CENA CONDESA","m":4,"p":1,"y":0,"c":["comida"],"a":[1,0,0,0,1,1,1,1,1,1,0,1,1,1,1,1]},{"n":"DESPE TURRO","m":5,"p":1,"y":0,"c":["cumple"],"a":[1,0,0,1,0,1,1,0,1,1,1,1,1,0,1,1]},{"n":"FC Massera","m":5,"p":2,"y":1,"c":["cumple"],"a":[0,0,2,0,2,0,2,2,2,0,2,0,2,0,2,0]},{"n":"DESPE RASH","m":5,"p":1,"y":0,"c":["cumple"],"a":[1,0,0,0,0,0,1,0,1,0,0,1,0,0,1,0]},{"n":"ÑOQUIS","m":5,"p":1,"y":0,"c":["comida"],"a":[1,0,0,1,1,1,0,0,0,0,1,0,1,0,1,1]},{"n":"FINAL UCL","m":5,"p":1,"y":0,"c":["partido"],"a":[0,0,1,1,1,1,0,0,1,0,0,1,1,0,0,0]},{"n":"ASADO - Yagui","m":6,"p":1,"y":0,"c":["comida"],"a":[0,0,1,1,0,0,0,0,1,0,1,0,1,0,1,1]},{"n":"Asado BR - MOROCHO","m":6,"p":1,"y":0,"c":["comida"],"a":[1,0,0,1,1,1,0,1,1,0,1,1,1,0,0,1]},{"n":"FC TEFI","m":6,"p":1,"y":0,"c":["cumple"],"a":[1,1,0,0,0,0,0,0,1,0,1,1,1,1,0,1]},{"n":"VS ARGELIA","m":6,"p":1,"y":0,"c":["partido"],"a":[1,0,0,1,1,1,0,0,1,1,1,1,0,0,1,0]},{"n":"Br - Haiti (Guiso)","m":6,"p":1,"y":0,"c":["comida","partido"],"a":[0,0,1,1,1,0,0,1,1,1,0,1,0,0,1,0]},{"n":"Arg - Austria","m":6,"p":1,"y":0,"c":["partido"],"a":[1,0,0,1,1,1,0,0,1,1,0,0,0,1,0,1]},{"n":"Arg - Jordania","m":6,"p":1,"y":0,"c":["partido"],"a":[0,0,0,1,1,1,1,1,1,1,1,1,0,1,1,1]},{"n":"Arg - Cabo Verde","m":6,"p":1,"y":0,"c":["partido"],"a":[1,0,1,1,1,0,1,0,1,1,1,1,0,0,0,1]},{"n":"Ing Mexico","m":6,"p":1,"y":0,"c":["partido"],"a":[0,0,0,1,1,1,0,0,1,1,0,1,1,0,1,1]},{"n":"Arg - Egipto","m":7,"p":1,"y":0,"c":["partido"],"a":[1,0,0,1,1,1,1,0,1,1,1,1,0,0,1,1]},{"n":"Arg Suiza","m":7,"p":1,"y":0,"c":["partido"],"a":[1,0,1,1,1,1,1,0,1,1,1,1,0,1,1,0]},{"n":"Teatro","m":7,"p":1,"y":0,"c":["otras"],"a":[0,0,1,1,0,1,1,1,1,1,0,0,0,0,1,0]},{"n":"Francia - Morocco","m":7,"p":1,"y":0,"c":["partido"],"a":[0,0,0,1,1,1,1,0,0,1,0,0,0,0,0,0]},{"n":"Inglaterra - Arg","m":7,"p":1,"y":0,"c":["partido"],"a":[1,0,1,1,1,1,1,0,1,1,1,0,0,0,1,0]},{"n":"Pollito + Cruzeiro","m":7,"p":1,"y":0,"c":["comida","partido"],"a":[1,0,1,1,1,0,1,1,1,1,1,1,0,1,1,1]},{"n":"Arge - España","m":7,"p":1,"y":0,"c":["partido"],"a":[1,0,1,1,1,1,1,0,1,1,1,1,0,1,1,0]},{"n":"FC ERIZ","m":7,"p":2,"y":1,"c":["cumple"],"a":[2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2]},{"n":"FULBO + CENA","m":7,"p":1,"y":0,"c":["comida","futbol"],"a":[1,0,0,0,1,1,1,0,1,1,1,1,0,1,0,0]},{"n":"BOLOCO","m":7,"p":1,"y":0,"c":["salir"],"a":[0,0,0,0,0,0,1,0,1,1,1,0,1,0,1,1]},{"n":"FUTBOL","m":7,"p":1,"y":0,"c":["futbol"],"a":[1,0,1,1,0,1,1,1,1,1,1,0,0,1,0,0]},{"n":"Asadito Canning","m":8,"p":1,"y":0,"c":["comida"],"a":[1,0,1,1,1,1,1,0,1,1,1,1,0,0,1,1]},{"n":"Fulbo + Cena","m":8,"p":1,"y":0,"c":["comida","futbol"],"a":[0,0,1,1,1,1,1,1,1,1,0,1,0,0,0,0]},{"n":"PINAMOR","m":8,"p":2,"y":0,"c":["viaje"],"a":[2,0,0,2,2,0,2,2,2,2,2,2,0,0,2,0]},{"n":"Fulbito","m":8,"p":1,"y":0,"c":["futbol"],"a":[0,1,1,1,0,1,1,1,1,1,1,1,0,0,0,0]},{"n":"Asado Massera","m":8,"p":1,"y":0,"c":["comida"],"a":[0,0,1,1,1,0,1,1,1,1,1,0,1,1,1,1]},{"n":"FC Gaita + Despedida Eriz*","m":8,"p":2,"y":1,"c":["cumple"],"a":[2,2,2,2,2,2,2,2,2,2,2,2,0,0,2,2]},{"n":"FC Defe + Fafi","m":9,"p":2,"y":1,"c":["cumple"],"a":[2,2,0,2,0,2,2,2,2,2,0,2,0,0,2,2]},{"n":"Cena DF + boke","m":9,"p":1,"y":0,"c":["comida"],"a":[0,0,0,1,0,1,1,1,1,0,0,0,0,0,1,0]},{"n":"Juntadita post River + Boloco","m":9,"p":1,"y":0,"c":["partido","salir"],"a":[0,0,0,1,0,0,1,0,1,1,1,0,0,0,1,1]},{"n":"Cenita Fc 1 Supremo","m":9,"p":1,"y":0,"c":["comida","cumple"],"a":[1,0,0,1,1,1,1,1,1,1,0,1,0,1,1,1]},{"n":"Despedida Anguila","m":9,"p":1,"y":0,"c":["cumple"],"a":[1,0,0,1,0,1,1,0,1,0,0,0,0,0,0,1]},{"n":"FC Turro Canning","m":9,"p":2,"y":1,"c":["cumple"],"a":[0,2,0,0,2,2,2,2,2,2,2,0,0,2,2,2]},{"n":"BBY IÑA","m":10,"p":2,"y":1,"c":["cumple"],"a":[2,2,0,0,2,2,2,2,2,2,2,2,2,2,2,2]},{"n":"Kiddo","m":10,"p":1,"y":0,"c":["comida"],"a":[0,0,0,0,0,1,1,0,1,1,0,0,1,0,1,0]},{"n":"StandUp","m":10,"p":1,"y":0,"c":["otras"],"a":[1,0,0,0,1,1,1,1,1,1,0,1,0,0,1,0]},{"n":"Cena Rash","m":10,"p":1,"y":0,"c":["comida"],"a":[0,0,0,0,0,1,1,0,0,1,0,0,0,0,1,1]},{"n":"Asado Pedernera","m":10,"p":1,"y":0,"c":["comida"],"a":[0,0,1,0,0,0,1,1,1,1,1,1,0,0,1,1]},{"n":"Cena + pary","m":10,"p":1,"y":0,"c":["salir"],"a":[1,1,1,1,1,0,1,0,1,1,1,0,0,0,1,1]},{"n":"Boca vs Defensa","m":10,"p":1,"y":0,"c":["partido"],"a":[0,0,0,0,1,0,1,0,1,0,0,1,0,0,0,1]},{"n":"Fc Anguila","m":11,"p":2,"y":1,"c":["cumple"],"a":[0,2,2,2,2,2,2,2,2,2,2,2,2,0,2,2]},{"n":"Cena + Tano","m":11,"p":1,"y":0,"c":["salir"],"a":[0,1,0,1,0,0,0,0,1,1,1,0,1,0,1,1]},{"n":"Asado lasa","m":11,"p":1,"y":0,"c":["comida"],"a":[1,0,0,1,1,1,1,0,1,1,1,0,1,0,1,1]},{"n":"Demonio House","m":11,"p":1,"y":0,"c":["comida"],"a":[0,0,1,1,1,1,1,1,1,1,1,1,0,1,1,1]},{"n":"Boca + Cena + Cheboli","m":11,"p":1,"y":0,"c":["salir"],"a":[0,0,1,1,1,0,1,1,1,1,0,1,1,0,1,1]},{"n":"FC ADRIAN+PEPO","m":11,"p":2,"y":1,"c":["cumple"],"a":[2,2,2,2,2,2,2,2,2,2,2,2,0,2,2,0]},{"n":"Hueburguer","m":11,"p":1,"y":0,"c":["comida"],"a":[1,0,0,1,0,1,1,1,0,1,1,0,0,0,1,0]},{"n":"San Torino + Bowling","m":11,"p":1,"y":0,"c":["otras"],"a":[0,0,0,1,0,1,1,1,1,1,0,0,0,0,1,0]},{"n":"FC APASH","m":11,"p":2,"y":1,"c":["cumple"],"a":[2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2]}],"M":{"1":{"Matias Cabezas":377,"Agustin Manera":189,"Santiago Carnival":335,"Federico Pascual Russo":348,"Guido Conte":558,"Matias Chiesa":675,"Franco Melani":600,"Francisco Peysere":1676,"Matias Martinez":329,"Nicolas Boyano":453,"Alejandro De Conti":212,"Matias De Maro":205,"Mariano Di Muni":8,"Agustin Alonso":5,"Tomas Fortuny":753,"Nicolas Segovia":71},"2":{"Federico Pascual Russo":492,"Matias Chiesa":835,"Francisco Peysere":1944,"Franco Melani":592,"Matias Martinez":662,"Agustin Alonso":8,"Nicolas Boyano":319,"Alejandro De Conti":100,"Guido Conte":931,"Tomas Fortuny":885,"Santiago Carnival":408,"Matias De Maro":118,"Matias Cabezas":785,"Agustin Manera":306,"Nicolas Segovia":414},"3":{"Agustin Manera":274,"Francisco Peysere":1634,"Matias Martinez":1202,"Matias De Maro":307,"Matias Cabezas":799,"Nicolas Boyano":457,"Guido Conte":1187,"Matias Chiesa":673,"Federico Pascual Russo":560,"Franco Melani":484,"Santiago Carnival":202,"Alejandro De Conti":111,"Tomas Fortuny":1250,"Agustin Alonso":277,"Mariano Di Muni":1,"Nicolas Segovia":562},"4":{"Matias Martinez":992,"Franco Melani":602,"Francisco Peysere":2390,"Matias Cabezas":1042,"Agustin Manera":410,"Matias Chiesa":618,"Matias De Maro":288,"Nicolas Boyano":430,"Federico Pascual Russo":544,"Guido Conte":1188,"Alejandro De Conti":48,"Santiago Carnival":189,"Tomas Fortuny":1114,"Agustin Alonso":452,"Mariano Di Muni":2,"Nicolas Segovia":597},"5":{"Agustin Alonso":817,"Tomas Fortuny":1304,"Franco Melani":771,"Francisco Peysere":1983,"Guido Conte":1781,"Federico Pascual Russo":964,"Nicolas Segovia":659,"Matias Martinez":1378,"Santiago Carnival":148,"Alejandro De Conti":104,"Matias De Maro":618,"Matias Chiesa":1058,"Nicolas Boyano":559,"Mariano Di Muni":4,"Matias Cabezas":1002,"Agustin Manera":480},"6":{"Franco Melani":633,"Tomas Fortuny":1597,"Matias Martinez":2131,"Federico Pascual Russo":1961,"Guido Conte":2327,"Matias Chiesa":1768,"Francisco Peysere":3173,"Nicolas Segovia":822,"Matias De Maro":414,"Nicolas Boyano":971,"Agustin Alonso":1752,"Alejandro De Conti":140,"Santiago Carnival":401,"Matias Cabezas":1408,"Agustin Manera":491},"7":{"Matias Martinez":1690,"Francisco Peysere":3597,"Tomas Fortuny":2051,"Nicolas Boyano":918,"Federico Pascual Russo":1858,"Matias Chiesa":1964,"Guido Conte":2162,"Matias De Maro":478,"Nicolas Segovia":642,"Agustin Alonso":922,"Santiago Carnival":307,"Franco Melani":870,"Alejandro De Conti":235,"Matias Cabezas":1270,"Agustin Manera":486},"8":{"Tomas Fortuny":742,"Nicolas Boyano":521,"Matias De Maro":199,"Guido Conte":931,"Francisco Peysere":1894,"Matias Martinez":605,"Franco Melani":466,"Federico Pascual Russo":630,"Agustin Alonso":552,"Alejandro De Conti":103,"Matias Chiesa":1161,"Nicolas Segovia":479,"Santiago Carnival":303,"Matias Cabezas":916,"Agustin Manera":304},"9":{"Matias De Maro":327,"Federico Pascual Russo":814,"Guido Conte":1259,"Francisco Peysere":2222,"Agustin Manera":312,"Matias Cabezas":1291,"Matias Chiesa":1477,"Nicolas Segovia":576,"Matias Martinez":990,"Nicolas Boyano":360,"Alejandro De Conti":48,"Mariano Di Muni":6,"Tomas Fortuny":1200,"Franco Melani":508,"Santiago Carnival":259,"Agustin Alonso":499},"10":{"Matias Cabezas":665,"Matias Martinez":1119,"Francisco Peysere":1828,"Nicolas Boyano":398,"Guido Conte":874,"Agustin Manera":188,"Nicolas Segovia":420,"Matias De Maro":253,"Federico Pascual Russo":615,"Matias Chiesa":549,"Alejandro De Conti":98,"Tomas Fortuny":918,"Franco Melani":699,"Santiago Carnival":211,"Agustin Alonso":509},"11":{"Matias Cabezas":1099,"Matias Martinez":871,"Francisco Peysere":2288,"Mariano Di Muni":12,"Nicolas Segovia":508,"Matias Chiesa":1208,"Agustin Manera":318,"Nicolas Boyano":561,"Guido Conte":1437,"Federico Pascual Russo":1025,"Matias De Maro":348,"Alejandro De Conti":141,"Agustin Alonso":1564,"Tomas Fortuny":925,"Franco Melani":613,"Santiago Carnival":210},"12":{"Matias Cabezas":71,"Guido Conte":363,"Matias Martinez":244,"Agustin Manera":30,"Nicolas Boyano":188,"Nicolas Segovia":183,"Matias De Maro":131,"Federico Pascual Russo":321,"Matias Chiesa":228,"Alejandro De Conti":150,"Tomas Fortuny":166,"Francisco Peysere":491,"Franco Melani":320,"Agustin Alonso":557,"Santiago Carnival":71,"Mariano Di Muni":1}},"groups":{"mdq":{"1":{"Matias Cabezas":377,"Agustin Manera":188,"Santiago Carnival":83,"Federico Pascual Russo":92,"Guido Conte":168,"Matias Chiesa":267,"Franco Melani":170,"Nicolas Segovia":7,"Francisco Peysere":439,"Matias Martinez":65,"Nicolas Boyano":157,"Alejandro De Conti":41,"Matias De Maro":55,"Mariano Di Muni":3},"2":{"Matias Martinez":240,"Matias Chiesa":387,"Matias Cabezas":784,"Francisco Peysere":802,"Franco Melani":168,"Federico Pascual Russo":111,"Guido Conte":383,"Nicolas Boyano":141,"Agustin Manera":304,"Nicolas Segovia":163,"Santiago Carnival":167,"Matias De Maro":21,"Alejandro De Conti":2},"3":{"Agustin Manera":274,"Francisco Peysere":692,"Matias Martinez":393,"Matias De Maro":116,"Matias Cabezas":795,"Nicolas Boyano":277,"Guido Conte":469,"Matias Chiesa":265,"Nicolas Segovia":197,"Federico Pascual Russo":204,"Franco Melani":164,"Santiago Carnival":28,"Alejandro De Conti":24},"4":{"Matias Martinez":361,"Franco Melani":179,"Nicolas Segovia":293,"Francisco Peysere":1085,"Matias Cabezas":1041,"Agustin Manera":410,"Matias Chiesa":373,"Matias De Maro":83,"Nicolas Boyano":233,"Federico Pascual Russo":176,"Guido Conte":544,"Alejandro De Conti":7},"5":{"Matias Cabezas":952,"Matias Martinez":373,"Guido Conte":648,"Federico Pascual Russo":193,"Francisco Peysere":754,"Agustin Manera":417,"Matias De Maro":209,"Nicolas Segovia":199,"Matias Chiesa":391,"Nicolas Boyano":249,"Alejandro De Conti":6},"6":{"Francisco Peysere":603,"Nicolas Boyano":302,"Federico Pascual Russo":293,"Matias Cabezas":1305,"Nicolas Segovia":181,"Matias Chiesa":578,"Matias Martinez":329,"Guido Conte":629,"Matias De Maro":134,"Agustin Manera":468,"Alejandro De Conti":57},"7":{"Matias Cabezas":1168,"Agustin Manera":452,"Matias Martinez":247,"Matias Chiesa":594,"Nicolas Segovia":166,"Guido Conte":602,"Francisco Peysere":796,"Matias De Maro":96,"Alejandro De Conti":17,"Federico Pascual Russo":233,"Nicolas Boyano":331},"8":{"Guido Conte":415,"Matias Martinez":221,"Francisco Peysere":775,"Matias Chiesa":529,"Matias De Maro":121,"Matias Cabezas":1279,"Alejandro De Conti":5,"Nicolas Segovia":404,"Agustin Manera":405,"Nicolas Boyano":213,"Federico Pascual Russo":91},"9":{"Matias De Maro":98,"Federico Pascual Russo":191,"Guido Conte":589,"Francisco Peysere":894,"Agustin Manera":312,"Matias Cabezas":1291,"Matias Chiesa":684,"Nicolas Segovia":144,"Matias Martinez":251,"Nicolas Boyano":180,"Alejandro De Conti":2,"Mariano Di Muni":4},"10":{"Matias Cabezas":665,"Matias Martinez":263,"Francisco Peysere":547,"Nicolas Boyano":93,"Guido Conte":345,"Agustin Manera":188,"Nicolas Segovia":133,"Matias De Maro":58,"Federico Pascual Russo":82,"Matias Chiesa":235,"Alejandro De Conti":7},"11":{"Matias Cabezas":1099,"Matias Martinez":268,"Francisco Peysere":981,"Mariano Di Muni":2,"Nicolas Segovia":239,"Matias Chiesa":576,"Agustin Manera":318,"Nicolas Boyano":189,"Guido Conte":721,"Federico Pascual Russo":294,"Matias De Maro":102,"Alejandro De Conti":15},"12":{"Matias Cabezas":71,"Guido Conte":31,"Matias Martinez":22,"Agustin Manera":30,"Nicolas Boyano":19,"Nicolas Segovia":17,"Matias De Maro":12,"Federico Pascual Russo":12,"Matias Chiesa":7,"Alejandro De Conti":1}},"ties":{"1":{"Franco Melani":427,"Matias Chiesa":405,"Agustin Alonso":5,"Nicolas Segovia":64,"Federico Pascual Russo":255,"Guido Conte":389,"Alejandro De Conti":169,"Santiago Carnival":252,"Tomas Fortuny":751,"Matias Martinez":264,"Francisco Peysere":1237,"Matias De Maro":150,"Nicolas Boyano":292,"Mariano Di Muni":5},"2":{"Federico Pascual Russo":380,"Matias Chiesa":448,"Francisco Peysere":1142,"Franco Melani":422,"Matias Martinez":422,"Agustin Alonso":8,"Nicolas Boyano":178,"Alejandro De Conti":98,"Guido Conte":547,"Tomas Fortuny":884,"Santiago Carnival":241,"Nicolas Segovia":250,"Matias De Maro":96},"3":{"Tomas Fortuny":1249,"Franco Melani":320,"Francisco Peysere":936,"Nicolas Segovia":365,"Matias Chiesa":409,"Guido Conte":716,"Nicolas Boyano":176,"Matias Martinez":804,"Santiago Carnival":173,"Federico Pascual Russo":356,"Agustin Alonso":277,"Matias De Maro":191,"Alejandro De Conti":87,"Mariano Di Muni":1},"4":{"Santiago Carnival":189,"Tomas Fortuny":1113,"Guido Conte":643,"Matias Martinez":631,"Federico Pascual Russo":367,"Francisco Peysere":1302,"Matias Chiesa":242,"Franco Melani":420,"Matias De Maro":205,"Nicolas Segovia":304,"Nicolas Boyano":191,"Agustin Alonso":452,"Alejandro De Conti":41,"Mariano Di Muni":2},"5":{"Agustin Alonso":808,"Tomas Fortuny":1272,"Franco Melani":680,"Francisco Peysere":1184,"Guido Conte":1004,"Federico Pascual Russo":661,"Nicolas Segovia":438,"Matias Martinez":858,"Santiago Carnival":142,"Alejandro De Conti":90,"Matias De Maro":383,"Matias Chiesa":599,"Nicolas Boyano":256,"Mariano Di Muni":3},"6":{"Tomas Fortuny":1521,"Franco Melani":554,"Matias Martinez":1617,"Federico Pascual Russo":1380,"Matias Chiesa":1100,"Nicolas Segovia":624,"Francisco Peysere":2456,"Guido Conte":1519,"Matias De Maro":250,"Nicolas Boyano":546,"Agustin Alonso":1706,"Santiago Carnival":392,"Alejandro De Conti":66},"7":{"Matias Martinez":1243,"Francisco Peysere":2631,"Tomas Fortuny":1992,"Federico Pascual Russo":1284,"Nicolas Boyano":479,"Matias Chiesa":1271,"Guido Conte":1373,"Matias De Maro":355,"Nicolas Segovia":464,"Agustin Alonso":913,"Santiago Carnival":301,"Franco Melani":781,"Alejandro De Conti":185},"8":{"Tomas Fortuny":1047,"Nicolas Boyano":363,"Matias De Maro":182,"Guido Conte":606,"Francisco Peysere":1548,"Matias Martinez":466,"Franco Melani":493,"Federico Pascual Russo":536,"Agustin Alonso":540,"Matias Chiesa":833,"Alejandro De Conti":93,"Nicolas Segovia":363,"Santiago Carnival":325,"Mariano Di Muni":7},"9":{"Matias De Maro":229,"Tomas Fortuny":1200,"Guido Conte":670,"Matias Chiesa":793,"Franco Melani":508,"Nicolas Segovia":432,"Santiago Carnival":259,"Matias Martinez":739,"Francisco Peysere":1328,"Federico Pascual Russo":623,"Nicolas Boyano":180,"Agustin Alonso":499,"Alejandro De Conti":46,"Mariano Di Muni":2},"10":{"Tomas Fortuny":918,"Matias De Maro":195,"Francisco Peysere":1281,"Guido Conte":529,"Nicolas Boyano":305,"Franco Melani":699,"Federico Pascual Russo":533,"Santiago Carnival":211,"Nicolas Segovia":287,"Matias Chiesa":314,"Matias Martinez":856,"Agustin Alonso":509,"Alejandro De Conti":91},"11":{"Federico Pascual Russo":731,"Matias Chiesa":632,"Agustin Alonso":1564,"Matias Martinez":603,"Tomas Fortuny":925,"Nicolas Segovia":269,"Francisco Peysere":1307,"Franco Melani":613,"Mariano Di Muni":10,"Nicolas Boyano":372,"Guido Conte":716,"Matias De Maro":246,"Alejandro De Conti":126,"Santiago Carnival":210},"12":{"Tomas Fortuny":166,"Francisco Peysere":491,"Federico Pascual Russo":309,"Guido Conte":332,"Alejandro De Conti":149,"Franco Melani":320,"Matias Chiesa":221,"Matias De Maro":119,"Nicolas Boyano":169,"Nicolas Segovia":166,"Matias Martinez":222,"Agustin Alonso":557,"Santiago Carnival":71,"Mariano Di Muni":1}}}};
+const P=D.P,E=D.E,M=D.M;
+const MES=['','Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+const MESL=['','Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const CATS=[['comida','Comidas'],['cumple','Cumples y despedidas'],['futbol','Fútbol'],['partido','Ver partidos'],['salir','Boliche'],['viaje','Viajes'],['otras','Otras salidas']];
+const CATN=Object.fromEntries(CATS);
+const BOTH=['Francisco Peysere','Guido Conte','Matias Chiesa','Matias Martinez','Federico Pascual Russo','Nicolas Boyano','Matias De Maro','Alejandro De Conti','Nicolas Segovia','Mariano Di Muni'];
+const COL=['#338ced','#e76624','#00a888','#d28e05','#e24d8b','#0aac23'];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const short=n=>{const w=n.split(' ');return w[0]+' '+w[1][0]+'.'};
+const $=id=>document.getElementById(id);
+const sum=a=>a.reduce((x,y)=>x+y,0);
+const fmt=n=>n.toLocaleString('es-AR');
+
+const st={cats:new Set(),month:0,sort:'desc',x2sort:'asc',mode:'mes',sel:new Map(),msgM:0,open:new Set()};
+try{const s=JSON.parse(localStorage.getItem('lva-sel')||'null');if(Array.isArray(s))s.forEach(([i,c])=>{if(P[i]&&st.sel.size<6)st.sel.set(i,c)})}catch(e){}
+
+const inCat=e=>st.cats.size===0||e.c.some(c=>st.cats.has(c));
+const evs=()=>E.filter(e=>inCat(e)&&(st.month===0||e.m===st.month));
+const pts=(list,i)=>sum(list.map(e=>e.a[i]));
+
+/* KPIs */
+function kpis(){
+  const tot=P.map((_,i)=>pts(E,i)),best=tot.indexOf(Math.max(...tot));
+  const mt=P.map(n=>sum(Object.values(M).map(m=>m[n]||0))),bm=mt.indexOf(Math.max(...mt));
+  $('kpis').innerHTML=[
+    [E.length,'juntadas en el año',''],
+    [fmt(sum(tot)),'puntos de asistencia repartidos',''],
+    [tot[best],'puntos, el más presente',esc(P[best])],
+    [fmt(sum(mt)),'mensajes de los 16',`Más mensajes: ${esc(P[bm])} (${fmt(mt[bm])})`]
+  ].map(([v,l,s])=>`<div class="card kpi"><div class="big">${v}</div><div class="l">${l}</div><div class="s">${s}</div></div>`).join('');
+}
+
+/* Filters */
+function filters(){
+  $('catChips').innerHTML=`<button class="chip ${st.cats.size?'':'on'}" data-c="">Todos</button>`+CATS.map(([k,l])=>`<button class="chip ${st.cats.has(k)?'on':''}" data-c="${k}">${l} <span style="opacity:.6">${E.filter(e=>e.c.includes(k)).length}</span></button>`).join('');
+}
+$('catChips').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const c=b.dataset.c;if(!c)st.cats.clear();else st.cats.has(c)?st.cats.delete(c):st.cats.add(c);render()});
+$('monthSel').innerHTML='<option value="0">Todo el año</option>'+MESL.slice(1,12).map((m,i)=>`<option value="${i+1}">${m}</option>`).join('');
+$('monthSel').addEventListener('change',ev=>{st.month=+ev.target.value;render()});
+const tag=()=>{const c=st.cats.size?[...st.cats].map(k=>CATN[k]).join(' + '):'';const m=st.month?MESL[st.month]:'';return [c,m].filter(Boolean).join(' · ')};
+
+/* Ranking */
+function ranking(){
+  const L=evs(),max=sum(L.map(e=>e.p));
+  let R=P.map((n,i)=>({n,i,p:pts(L,i),e:L.filter(e=>e.a[i]>0).length}));
+  R.sort((a,b)=>st.sort==='desc'?b.p-a.p||a.n.localeCompare(b.n):a.p-b.p||a.n.localeCompare(b.n));
+  const desc=[...R].sort((a,b)=>b.p-a.p);
+  const place=r=>1+desc.findIndex(x=>x.p===r.p);
+  const top=Math.max(1,...R.map(r=>r.p));
+  $('rkTag').textContent=tag()?'— '+tag():'';
+  $('rkSub').textContent=L.length?`${L.length} eventos en el filtro · ${max} puntos posibles. La barra es el % de puntos posibles.`:'No hay eventos con este filtro.';
+  $('rk').innerHTML=R.map(r=>{const pl=place(r);return `<div class="r ${pl<=3&&r.p?'top':''}"><div class="pos">${pl}</div><div>${esc(r.n)}</div><div class="track" title="${max?Math.round(r.p/max*100):0}%"><div class="fill" style="width:${max?r.p/max*100:0}%"></div></div><div class="pts">${r.p}</div><div class="ex">${r.e} eventos · ${max?Math.round(r.p/max*100):0}%</div></div>`}).join('');
+}
+document.querySelector('#ranking .sorter').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;st.sort=b.dataset.s;document.querySelectorAll('#ranking .sorter .chip').forEach(x=>x.classList.toggle('on',x===b));ranking()});
+
+/* People picker */
+function picker(){
+  $('pick').innerHTML=P.map((n,i)=>{const c=st.sel.get(i);return `<button class="chip ${c!=null?'sel':''}" data-i="${i}" ${c!=null?`style="background:${COL[c]}"`:''} aria-pressed="${c!=null}">${esc(short(n))}</button>`}).join('');
+}
+$('pick').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const i=+b.dataset.i;
+  if(st.sel.has(i))st.sel.delete(i);else{if(st.sel.size>=6)return;const used=new Set(st.sel.values());st.sel.set(i,[0,1,2,3,4,5].find(k=>!used.has(k)))}
+  try{localStorage.setItem('lva-sel',JSON.stringify([...st.sel]))}catch(e){}
+  picker();evo();msgChart()});
+$('evoMode').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;st.mode=b.dataset.m;document.querySelectorAll('#evoMode .chip').forEach(x=>x.classList.toggle('on',x===b));evo()});
+
+/* Line chart */
+function lines(fig,labels,series,unit){
+  const s=fig.querySelector('svg'),tip=fig.querySelector('.tip');
+  const draw=()=>{
+    const W=s.clientWidth,H=s.clientHeight;if(!W)return;
+    const pl=44,pr=16,pt=14,pb=30,iw=W-pl-pr,ih=H-pt-pb;
+    const mx=Math.max(1,...series.flatMap(x=>x.v));
+    const step=Math.pow(10,Math.floor(Math.log10(mx)));const tk=[1,2,2.5,5,10].map(k=>k*step).find(t=>mx/t<=5)||step*10;
+    const top=Math.ceil(mx/tk)*tk;
+    const X=i=>pl+(labels.length>1?i*iw/(labels.length-1):iw/2),Y=v=>pt+ih-v/top*ih;
+    let g='';
+    for(let v=0;v<=top;v+=tk)g+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#262a34"/><text x="${pl-8}" y="${Y(v)+4}" fill="#7b8190" font-size="11" text-anchor="end">${v>=1000?(v/1000)+'k':v}</text>`;
+    labels.forEach((l,i)=>{if(W<520&&i%2)return;g+=`<text x="${X(i)}" y="${H-8}" fill="#7b8190" font-size="11" text-anchor="middle">${l}</text>`});
+    series.forEach(se=>{g+=`<polyline fill="none" stroke="${se.c}" stroke-width="2" stroke-linejoin="round" points="${se.v.map((v,i)=>X(i)+','+Y(v)).join(' ')}"/>`+se.v.map((v,i)=>`<circle cx="${X(i)}" cy="${Y(v)}" r="4" fill="${se.c}" stroke="#15171d" stroke-width="2"/>`).join('')});
+    g+=`<line id="xh" y1="${pt}" y2="${pt+ih}" stroke="#9399a8" stroke-dasharray="3 3" visibility="hidden"/><rect x="${pl}" y="${pt}" width="${iw}" height="${ih}" fill="transparent"/>`;
+    s.innerHTML=series.length?g:`<text x="${W/2}" y="${H/2}" fill="#7b8190" text-anchor="middle" font-size="14">Elegí personas arriba para ver las curvas</text>`;
+    const hit=s.querySelector('rect'),xh=s.querySelector('#xh');if(!hit)return;
+    const move=ev=>{const r=s.getBoundingClientRect();const x=(ev.touches?ev.touches[0].clientX:ev.clientX)-r.left;
+      const i=Math.max(0,Math.min(labels.length-1,Math.round((x-pl)/(iw/Math.max(1,labels.length-1)))));
+      xh.setAttribute('x1',X(i));xh.setAttribute('x2',X(i));xh.setAttribute('visibility','visible');
+      tip.innerHTML=`<b>${labels[i]}</b><br>`+[...series].sort((a,b)=>b.v[i]-a.v[i]).map(se=>`<span style="color:${se.c}">●</span> ${esc(se.n)}: <b>${fmt(se.v[i])}</b> ${unit}`).join('<br>');
+      tip.style.display='block';const tw=tip.offsetWidth;tip.style.left=Math.min(W-tw-4,Math.max(4,X(i)+12))+'px';tip.style.top='10px'};
+    hit.addEventListener('mousemove',move);hit.addEventListener('touchstart',move,{passive:true});
+    hit.addEventListener('mouseleave',()=>{tip.style.display='none';xh.setAttribute('visibility','hidden')});
+  };
+  draw();if(!fig._ro){fig._ro=new ResizeObserver(()=>fig._draw&&fig._draw());fig._ro.observe(s)}fig._draw=draw;
+}
+function legend(el,series){el.innerHTML=series.map(se=>`<span><i style="background:${se.c}"></i>${esc(se.n)}</span>`).join('')}
+function evo(){
+  const L=E.filter(inCat);
+  const series=[...st.sel].map(([i,c])=>{let v=MES.slice(1,12).map((_,k)=>pts(L.filter(e=>e.m===k+1),i));if(st.mode==='acu'){let a=0;v=v.map(x=>a+=x)}return{n:P[i],c:COL[c],v}});
+  legend($('evoLeg'),series);lines($('evoFig'),MES.slice(1,12),series,'pts');
+}
+
+/* Heatmap */
+function heat(){
+  const L=E.filter(e=>st.month===0||e.m===st.month);
+  const tot=P.map((_,i)=>pts(L,i));
+  const rows=P.map((n,i)=>({n,i,t:tot[i],v:CATS.map(([k])=>pts(L.filter(e=>e.c.includes(k)),i))})).sort((a,b)=>b.t-a.t);
+  const mx=CATS.map((_,k)=>Math.max(1,...rows.map(r=>r.v[k])));
+  $('heat').innerHTML=`<thead><tr><th>Nombre</th>${CATS.map(([k,l])=>`<th class="${st.cats.has(k)?'hl':''}">${l}</th>`).join('')}<th>Total</th></tr></thead><tbody>`+
+    rows.map(r=>`<tr><td>${esc(r.n)}</td>${r.v.map((v,k)=>`<td class="c" style="background:rgba(242,193,78,${(v/mx[k]*.55).toFixed(2)});${v/mx[k]>.6?'color:#16130a;font-weight:700':''}">${v||'·'}</td>`).join('')}<td class="c"><b>${r.t}</b></td></tr>`).join('')+'</tbody>';
+}
+
+/* ×2 */
+function x2(){
+  const Y=E.filter(e=>e.y);
+  let R=P.map((n,i)=>({n,i,c:Y.filter(e=>e.a[i]>0).length}));
+  R.sort((a,b)=>st.x2sort==='asc'?a.c-b.c||a.n.localeCompare(b.n):b.c-a.c||a.n.localeCompare(b.n));
+  const desc=[...R].sort((a,b)=>b.c-a.c);const place=r=>1+desc.findIndex(x=>x.c===r.c);
+  $('x2Sub').textContent=`Los ${Y.length} eventos pintados de amarillo en la planilla. Cada uno suma 2 puntos. Los viajes a Pinamar también ocupan dos columnas, pero no están acá.`;
+  $('x2rk').innerHTML=R.map(r=>`<div class="r" style="grid-template-columns:30px minmax(0,1fr) 56px"><div class="pos">${place(r)}</div><div>${esc(r.n)}</div><div class="pts">${r.c}<span style="font:12px DM Sans;color:var(--mute)">/${Y.length}</span></div></div>`).join('');
+  $('x2mx').innerHTML=`<thead><tr><th>Nombre</th>${Y.map(e=>`<th><small>${MES[e.m]}</small>${esc(e.n)}</th>`).join('')}<th>Total</th></tr></thead><tbody>`+
+    R.map(r=>`<tr><td>${esc(short(r.n))}</td>${Y.map(e=>`<td>${e.a[r.i]===e.p?'<span class="ok">✓</span>':e.a[r.i]>0?'<span class="ok half" title="Una sola casilla marcada">½</span>':'<span class="no"></span>'}</td>`).join('')}<td class="num"><b>${r.c}</b></td></tr>`).join('')+'</tbody>';
+}
+$('x2Sort').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;st.x2sort=b.dataset.s;document.querySelectorAll('#x2Sort .chip').forEach(x=>x.classList.toggle('on',x===b));x2()});
+
+/* Events table */
+function events(){
+  const L=evs();
+  $('evSub').textContent=`${L.length} eventos${tag()?' · '+tag():''}. Tocá un evento para ver quién fue y quién faltó.`;
+  $('ev').innerHTML=`<thead><tr><th>Mes</th><th>Evento</th><th class="hide">Tipo</th><th>Asistencia</th></tr></thead><tbody>`+L.map(e=>{
+    const idx=E.indexOf(e),n=e.a.filter(x=>x>0).length,open=st.open.has(idx);
+    const yes=P.filter((_,i)=>e.a[i]>0),no=P.filter((_,i)=>!e.a[i]);
+    return `<tr class="e" data-k="${idx}" aria-expanded="${open}"><td>${MES[e.m]}</td><td>${esc(e.n)} ${e.p>1?'<span class="tag x">×2</span>':''}</td><td class="hide">${e.c.map(c=>`<span class="tag">${CATN[c]}</span>`).join('')}</td><td><div class="mini"><div class="track"><div class="fill" style="width:${n/P.length*100}%"></div></div><span class="num">${n}/${P.length}</span></div></td></tr>`+
+      (open?`<tr><td colspan="4" class="who"><b>Fueron:</b> ${yes.map(esc).join(', ')||'nadie'}<br><b>Faltaron:</b> ${no.map(esc).join(', ')||'nadie'}</td></tr>`:'');
+  }).join('')+'</tbody>';
+}
+$('ev').addEventListener('click',ev=>{const tr=ev.target.closest('tr.e');if(!tr)return;const k=+tr.dataset.k;st.open.has(k)?st.open.delete(k):st.open.add(k);events()});
+
+/* Ficha */
+$('perSel').innerHTML=P.map((n,i)=>`<option value="${i}">${esc(n)}</option>`).join('');
+const gi=P.findIndex(n=>n.startsWith('Guido'));if(gi>=0)$('perSel').value=gi;
+$('perSel').addEventListener('change',ficha);
+function ficha(){
+  const i=+$('perSel').value,n=P[i];
+  const tot=P.map((_,k)=>pts(E,k)),p=tot[i],pl=1+[...tot].sort((a,b)=>b-a).indexOf(p),max=sum(E.map(e=>e.p));
+  const Y=E.filter(e=>e.y),y=Y.filter(e=>e.a[i]>0).length;
+  const share=CATS.map(([k,l])=>{const L=E.filter(e=>e.c.includes(k));const pos=sum(L.map(e=>e.p));return{l,v:pos?pts(L,i)/pos:0,pos}}).filter(x=>x.pos>=8).sort((a,b)=>b.v-a.v);
+  const mt=P.map(x=>sum(Object.values(M).map(m=>m[x]||0))),m=mt[i],mp=1+[...mt].sort((a,b)=>b-a).indexOf(m);
+  const byM=MES.slice(1,12).map((_,k)=>pts(E.filter(e=>e.m===k+1),i)),bm=byM.indexOf(Math.max(...byM));
+  const missed=Y.filter(e=>!e.a[i]).map(e=>e.n);
+  $('ficha').innerHTML=[[p,`puntos · puesto ${pl} de ${P.length}`],[Math.round(p/max*100)+'%','de los puntos posibles'],[`${y}/${Y.length}`,'eventos ×2'],[fmt(m),`mensajes · puesto ${mp}`]].map(([v,l])=>`<div><div class="big">${v}</div><div class="l">${l}</div></div>`).join('')+
+    `<div class="wide">Su fuerte: <b style="color:var(--ink)">${share[0].l}</b> (fue al ${Math.round(share[0].v*100)}%). Lo que menos: <b style="color:var(--ink)">${share[share.length-1].l}</b> (${Math.round(share[share.length-1].v*100)}%). Su mejor mes fue ${MESL[bm+1]}, con ${byM[bm]} puntos.${missed.length?` Eventos ×2 que se perdió: ${missed.map(esc).join(', ')}.`:' No faltó a ningún evento ×2.'}</div>`;
+}
+
+/* Messages */
+const MK=Object.keys(M).map(Number).sort((a,b)=>a-b);
+function msgs(){
+  $('msgMonths').innerHTML=`<button class="chip ${st.msgM?'':'on'}" data-m="0">Total</button>`+MK.map(k=>`<button class="chip ${st.msgM===k?'on':''}" data-m="${k}">${MESL[k]}</button>`).join('');
+  const val=n=>Math.round((st.msgM?(M[st.msgM][n]||0):sum(MK.map(k=>M[k][n]||0)))/div(n));
+  $('msgModeNote').textContent=st.avg?'A los que están en los dos grupos se les divide por 2: '+BOTH.map(short).join(', ')+'. Al resto se le deja su número.':'';
+  const R=P.map(n=>({n,v:val(n)})).sort((a,b)=>b.v-a.v),top=Math.max(1,R[0].v);
+  $('msgrk').innerHTML=R.map((r,k)=>`<div class="r m ${k<3?'top':''}"><div class="pos">${k+1}</div><div>${esc(r.n)}${div(r.n)>1?' <span class="tag" style="font-size:12.5px;color:var(--gold);border-color:var(--gold)" title="Está en los dos grupos: su total se divide por 2">÷ 2</span>':''}</div><div class="track"><div class="fill" style="width:${r.v/top*100}%;background:var(--orange)"></div></div><div class="pts" style="color:var(--orange)">${fmt(r.v)}</div></div>`).join('');
+}
+st.avg=false;const div=n=>st.avg&&BOTH.includes(n)?2:1;
+$('msgMode').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;st.avg=b.dataset.v==='avg';document.querySelectorAll('#msgMode .chip').forEach(x=>x.classList.toggle('on',x===b));msgs();msgChart()});
+$('msgMonths').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;st.msgM=+b.dataset.m;msgs()});
+function msgChart(){
+  const series=[...st.sel].map(([i,c])=>({n:P[i],c:COL[c],v:MK.map(k=>Math.round((M[k][P[i]]||0)/div(P[i])))}));
+  legend($('msgLeg'),series);lines($('msgFig'),MK.map(k=>MES[k]),series,'msj');
+}
+
+/* Groups */
+
+
+function render(){filters();ranking();evo();heat();events()}
+if(!st.sel.size){const tot=P.map((_,i)=>pts(E,i));[...tot.keys()].sort((a,b)=>tot[b]-tot[a]).slice(0,2).forEach((i,k)=>st.sel.set(i,k))}
+kpis();picker();render();x2();ficha();msgs();msgChart();
+}
+</script>
+</body>
+</html>
